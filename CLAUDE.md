@@ -27,3 +27,10 @@ Write commit messages in English, in Conventional Commits format, and identify t
 
 - **Markdown file**: number and name, e.g. `feat(01-register): add registration endpoint`.
 - **GitHub Issues**: issue number, e.g. `feat: add registration endpoint (#12)`.
+
+## Architecture
+
+Code is grouped by domain in `src/features/<domain>/`: routes, logic, tables (`<domain>.schema.ts`) and tests live together. `src/shared/` holds technical code without business logic.
+
+- A feature imports another feature only through its `index.ts`.
+- `src/shared/` depends only on itself and external packages, never on `src/features/`.
