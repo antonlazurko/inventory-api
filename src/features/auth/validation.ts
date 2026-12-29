@@ -15,10 +15,15 @@ export function parseCredentials(body: unknown): Credentials {
       "Username must have 3 to 32 characters: Latin letters, digits, '.', '_' or '-'",
     );
   }
+  return { username: username.toLowerCase(), password: parsePassword(password) };
+}
+
+/** Checks an untrusted password against the registration rules. */
+export function parsePassword(password: unknown): string {
   if (typeof password !== "string" || !/^.{12,128}$/su.test(password)) {
     throw validationError("Password must have 12 to 128 characters");
   }
-  return { username: username.toLowerCase(), password };
+  return password;
 }
 
 function validationError(message: string): HttpError {

@@ -13,7 +13,9 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc",
     "test": "vitest run",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "employee:set-role": "tsx --env-file-if-exists=.env src/commands/employee-set-role.ts",
+    "employee:reset-password": "tsx --env-file-if-exists=.env src/commands/employee-reset-password.ts"
   },
   "dependencies": {
     "better-sqlite3": "^12.11.1",

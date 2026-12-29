@@ -1,10 +1,8 @@
-import { eq } from "drizzle-orm";
 import type { Express } from "express";
 import request from "supertest";
 import { afterEach, expect, test, vi } from "vitest";
 import { createApp } from "../../app.js";
 import { openDatabase } from "../../shared/db/database.js";
-import { employees } from "./auth.schema.js";
 
 const password = "correct horse battery";
 const unauthenticated = {
@@ -102,17 +100,4 @@ test("keeps several sessions of one Employee active at once", async () => {
   expect(second.token).not.toBe(first.token);
   expect((await getMe(app, `Bearer ${first.token}`)).status).toBe(200);
   expect((await getMe(app, `Bearer ${second.token}`)).status).toBe(200);
-});
-
-test("applies a changed Role to the next request of an existing session", async () => {
-  const db = openDatabase(":memory:");
-  const app = createApp(db);
-  await register(app, "olena");
-  const { token } = await logIn(app, "olena");
-  expect((await getMe(app, `Bearer ${token}`)).body.role).toBe("staff");
-
-  // The API cannot change a Role, so the test does it in the database.
-  db.update(employees).set({ role: "admin" }).where(eq(employees.username, "olena")).run();
-
-  expect((await getMe(app, `Bearer ${token}`)).body.role).toBe("admin");
 });

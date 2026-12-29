@@ -34,9 +34,29 @@ export async function logIn(
 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + sessionDurationMs);
-  db.insert(sessions)
-    .values({ tokenHash: hashToken(token), employeeId: employee.id, expiresAt })
-    .run();
+  // The password may have been reset, even by another process, while it was being
+  // verified. A session started now would survive the reset, so check again.
+  db.transaction(
+    (tx) => {
+      const employeeWithSamePassword = tx
+        .select({ id: employees.id })
+        .from(employees)
+        .where(
+          and(
+            eq(employees.id, employee.id),
+            eq(employees.passwordHash, employee.passwordHash),
+          ),
+        )
+        .get();
+      if (!employeeWithSamePassword) {
+        throw invalidCredentials();
+      }
+      tx.insert(sessions)
+        .values({ tokenHash: hashToken(token), employeeId: employee.id, expiresAt })
+        .run();
+    },
+    { behavior: "immediate" },
+  );
   return { token, expiresAt };
 }
 

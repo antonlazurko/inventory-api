@@ -120,6 +120,30 @@ Anyone who can reach the API can register, without approval or an invitation. Ev
 | `npm test` | Run the tests |
 | `npm run typecheck` | Check types |
 | `npm run db:generate` | Generate a migration from the table schemas |
+| `npm run employee:set-role -- <username> <admin\|staff>` | Change an Employee's Role |
+| `npm run employee:reset-password -- <username>` | Reset an Employee's forgotten password |
+
+### Managing Employees
+
+Whoever operates the server manages Employees with commands run in the project folder on the server. They use the same `DATABASE_PATH` as the server, which can keep running. They need the development dependencies, which `npm install` installs by default.
+
+Change a Role, for example to appoint the first Admin:
+
+```bash
+npm run employee:set-role -- olena admin
+```
+
+The new Role applies to the Employee's next request, without a new login.
+
+Reset a forgotten password:
+
+```bash
+npm run employee:reset-password -- olena
+```
+
+The command asks for the new password twice and does not show it. It must be run in a terminal and never accepts the password as an argument, so that the password does not stay in the shell history. The rules are the same as at registration. After a reset, the old password and all of the Employee's sessions stop working.
+
+Usernames are accepted in any letter case. If something is wrong, such as an unknown Employee or an invalid Role, the command prints an error, exits with a non-zero code and changes nothing.
 
 ## Configuration
 
@@ -128,22 +152,23 @@ Set these as environment variables or in an optional `.env` file (see `.env.exam
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
-| `DATABASE_PATH` | `./data/inventory.db` | SQLite database file, created on first start |
+| `DATABASE_PATH` | `./data/inventory.db` | SQLite database file, created when the server or a command first opens it |
 
 ## Structure
 
 ```
 src/
   features/      one folder per domain: routes, logic, tables and tests
-    auth/        Employees, registration, sessions, rate limits and the authentication check
+    auth/        Employees, registration, sessions, rate limits, the authentication check and the logic behind commands
     health/
   shared/        technical code without business logic
     config.ts    environment variables
     db/          database connection and migrations
     http/        error responses
+  commands/      commands for whoever operates the server
   app.ts         builds the Express app from the features
   server.ts      entry point
-drizzle/         generated migrations, applied when the server starts
+drizzle/         generated migrations, applied when the server or a command opens the database
 ```
 
 Each feature defines its tables in `<feature>.schema.ts`.
