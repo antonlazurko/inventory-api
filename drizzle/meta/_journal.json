@@ -22,6 +22,13 @@
       "when": 1798566997077,
       "tag": "0002_confirm_employees",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798568204454,
+      "tag": "0003_create_products",
+      "breakpoints": true
     }
   ]
 }

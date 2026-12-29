@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees and withdraw confirmations; other business features are not built yet.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees, withdraw confirmations and add Products. Every Confirmed Employee sees the list of Products.
 
 ## Getting started
 
@@ -152,6 +152,43 @@ An Admin can confirm the Employee again, which records the new time and Admin. N
 | `404` | `EMPLOYEE_NOT_FOUND` | No Employee has this id, or it is not a number |
 | `409` | `ADMIN_ALWAYS_CONFIRMED` | The Employee is an Admin, including the one who makes the request. Change their Role to Staff with [`employee:set-role`](#managing-employees) first |
 
+### `GET /products`
+
+Lists all Products ordered by SKU.
+
+```bash
+curl -i http://localhost:3000/products -H 'Authorization: Bearer <token>'
+```
+
+It answers `200` with an array of Products, which is empty if there are none:
+
+```json
+[{ "id": 1, "sku": "FL-1", "name": "Flour", "unit": "kg" }]
+```
+
+### `POST /products`
+
+Adds a Product. Only for Admins.
+
+```bash
+curl -i http://localhost:3000/products \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"sku":"fl-1","name":"Flour","unit":"kg"}'
+```
+
+It answers `201` with the Product, in the same format as in the list. All fields are required:
+
+- `sku`: 1 to 64 characters from Latin letters, digits, `.`, `_`, `-` and `/`. It is stored in uppercase and is unique regardless of letter case.
+- `name`: 1 to 200 characters, not counting surrounding whitespace, which is removed. Several Products can have the same name.
+- `unit`: `pcs`, `kg`, `l` or `m`.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the rules |
+| `403` | `FORBIDDEN` | The Employee who makes the request is not an Admin |
+| `409` | `SKU_TAKEN` | Another Product has this SKU |
+
 ### Authentication
 
 Every endpoint requires authentication except `GET /health`, `POST /auth/register` and `POST /auth/login`. Send the token from login in the `Authorization: Bearer <token>` header.
@@ -242,6 +279,7 @@ src/
   features/      one folder per domain: routes, logic, tables and tests
     auth/        Employees, registration, sessions, rate limits, the authentication, confirmation and Admin checks and the logic behind commands
     health/
+    warehouse/   Products
   shared/        technical code without business logic
     config.ts    environment variables
     db/          database connection and migrations

@@ -1,4 +1,4 @@
-import { HttpError } from "../../shared/http/errors.js";
+import { validationError } from "../../shared/http/errors.js";
 
 export interface Credentials {
   /** Always lowercase. */
@@ -35,8 +35,4 @@ export function parseConfirmedFilter(value: unknown): boolean | undefined {
     throw validationError('confirmed must be "true" or "false"');
   }
   return value === "true";
-}
-
-function validationError(message: string): HttpError {
-  return new HttpError(400, "VALIDATION_ERROR", message);
 }

@@ -11,6 +11,11 @@ export class HttpError extends Error {
   }
 }
 
+/** The error for a request whose field or parameter breaks a rule, which `message` names. */
+export function validationError(message: string): HttpError {
+  return new HttpError(400, "VALIDATION_ERROR", message);
+}
+
 function sendError(
   res: Response,
   status: number,
