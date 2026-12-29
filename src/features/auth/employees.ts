@@ -63,6 +63,14 @@ export function withdrawConfirmation(db: AppDatabase, id: number): void {
   );
 }
 
+/** The id and username of every Employee, for other features to join in their queries. */
+export function employeeNames(db: AppDatabase) {
+  return db
+    .select({ id: employees.id, username: employees.username })
+    .from(employees)
+    .as("employee_names");
+}
+
 export function employeeNotFound(): HttpError {
   return new HttpError(404, "EMPLOYEE_NOT_FOUND", "Employee does not exist");
 }

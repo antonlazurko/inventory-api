@@ -12,6 +12,9 @@ export const employees = sqliteTable("employees", {
   confirmedBy: integer("confirmed_by").references((): AnySQLiteColumn => employees.id),
 });
 
+/** For columns of other features that reference an Employee. */
+export const employeeId = employees.id;
+
 export const sessions = sqliteTable("sessions", {
   /** The token itself is never stored. */
   tokenHash: text("token_hash").primaryKey(),
