@@ -1,8 +1,9 @@
 import express, { type Express } from "express";
 import {
-  protectedAuthRoutes,
+  accountRoutes,
   publicAuthRoutes,
   requireAuthentication,
+  requireConfirmation,
 } from "./features/auth/index.js";
 import { healthRoutes } from "./features/health/index.js";
 import type { AppDatabase } from "./shared/db/database.js";
@@ -15,9 +16,12 @@ export function createApp(db: AppDatabase): Express {
   app.use(healthRoutes(db));
   app.use(publicAuthRoutes(db));
 
-  // Protected: everything mounted from here on.
+  // Authenticated: only routes that an unconfirmed Employee may use.
   app.use(requireAuthentication(db));
-  app.use(protectedAuthRoutes(db));
+  app.use(accountRoutes(db));
+
+  // Confirmed: everything else, including any new routes.
+  app.use(requireConfirmation);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

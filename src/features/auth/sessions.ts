@@ -68,18 +68,19 @@ export function logOut(db: AppDatabase, token: string): void {
 export type CurrentEmployee = Pick<
   typeof employees.$inferSelect,
   "id" | "username" | "role"
->;
+> & { confirmed: boolean };
 
 /** Finds the Employee whose active session the token belongs to. */
 export function findSessionEmployee(
   db: AppDatabase,
   token: string,
 ): CurrentEmployee | undefined {
-  return db
+  const row = db
     .select({
       id: employees.id,
       username: employees.username,
       role: employees.role,
+      confirmedAt: employees.confirmedAt,
     })
     .from(sessions)
     .innerJoin(employees, eq(sessions.employeeId, employees.id))
@@ -90,6 +91,11 @@ export function findSessionEmployee(
       ),
     )
     .get();
+  if (!row) {
+    return undefined;
+  }
+  const { confirmedAt, ...employee } = row;
+  return { ...employee, confirmed: confirmedAt !== null };
 }
 
 /** A fast hash is enough because tokens, unlike passwords, cannot be guessed. */

@@ -23,8 +23,11 @@ export function publicAuthRoutes(db: AppDatabase): Router {
   return router;
 }
 
-/** Endpoints that must be mounted after the authentication check. */
-export function protectedAuthRoutes(db: AppDatabase): Router {
+/**
+ * Endpoints that Employees can use before they are Confirmed. Must be mounted after
+ * the authentication check and before the confirmation check.
+ */
+export function accountRoutes(db: AppDatabase): Router {
   const router = Router();
 
   router.get("/auth/me", (_req, res) => {

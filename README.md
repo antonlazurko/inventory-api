@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out; other business features are not built yet.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else; other business features are not built yet.
 
 ## Getting started
 
@@ -25,7 +25,7 @@ It answers `200 {"status":"ok"}`, or `503 {"status":"error"}` if the database is
 
 ### `POST /auth/register`
 
-Registers an Employee. It is public and does not log the Employee in.
+Registers an Employee. It is public and does not log the Employee in. A new Employee is not Confirmed, see [Confirmation](#confirmation).
 
 ```bash
 curl -i http://localhost:3000/auth/register \
@@ -79,21 +79,31 @@ It answers `204` without a body.
 
 ### `GET /auth/me`
 
-Returns the Employee who makes the request.
+Returns the Employee who makes the request, and whether they are Confirmed. An unconfirmed Employee can use it too.
 
 ```bash
 curl -i http://localhost:3000/auth/me -H 'Authorization: Bearer <token>'
 ```
 
-It answers `200 {"id":1,"username":"olena","role":"staff"}`.
+It answers `200 {"id":1,"username":"olena","role":"staff","confirmed":false}`.
 
 ### Authentication
 
 Every endpoint requires authentication except `GET /health`, `POST /auth/register` and `POST /auth/login`. Send the token from login in the `Authorization: Bearer <token>` header.
 
-A missing, invalid, expired or logged-out token answers `401 UNAUTHENTICATED`; log in again to get a new one. Unknown routes also answer `401` to anonymous requests, and `404 NOT_FOUND` only to authenticated ones.
+A missing, invalid, expired or logged-out token answers `401 UNAUTHENTICATED`; log in again to get a new one. Unknown routes also answer `401` to anonymous requests.
 
-When adding an endpoint, mount its routes after `requireAuthentication` in `src/app.ts`, next to the other protected routes. Its handler reads the Employee's `id`, `username` and `role` with `currentEmployee(res)` from `src/features/auth/index.ts`. The Role is read from the database on every request.
+### Confirmation
+
+Every endpoint that requires authentication also requires a Confirmed Employee, except `GET /auth/me` and `POST /auth/logout`. Any other request from an unconfirmed Employee answers `403 NOT_CONFIRMED`. That includes unknown routes, which answer `404 NOT_FOUND` only to Confirmed Employees.
+
+An Admin is always Confirmed. New Staff are not, and there is no endpoint to confirm them yet. See [ADR-0003](docs/adr/0003-admin-confirms-staff.md).
+
+### Adding an endpoint
+
+Mount its routes after `requireConfirmation` in `src/app.ts`. They then require a Confirmed Employee without any extra step. Mount routes earlier only if anonymous or unconfirmed callers must be able to use them.
+
+A handler reads the Employee's `id`, `username`, `role` and `confirmed` with `currentEmployee(res)` from `src/features/auth/index.ts`. The Role and the confirmation are read from the database on every request, so a change applies from the Employee's next request.
 
 ### Rate limits
 
@@ -108,7 +118,11 @@ Further requests answer `429 RATE_LIMITED`. IPv6 addresses in the same /56 netwo
 
 ### Open registration
 
-Anyone who can reach the API can register, without approval or an invitation. Every new Employee gets the Staff Role, and a `role` in the request has no effect. To keep outsiders away from the data, restrict network access to the API. See [ADR-0002](docs/adr/0002-open-registration.md).
+Anyone who can reach the API can register without an invitation, but registering gives access only to one's own account until the Employee is Confirmed. Every new Employee gets the Staff Role and is not Confirmed; a `role` or `confirmed` in the request has no effect. See [ADR-0002](docs/adr/0002-open-registration.md) and [ADR-0003](docs/adr/0003-admin-confirms-staff.md).
+
+### Upgrading from a version without confirmation
+
+The first time the server or a command opens an existing database, existing Admins become Confirmed. Existing Staff do not, because any of them could be an outsider: they lose access to everything except their own account until they are Confirmed. If the shop has no Admin yet, appoint one with `employee:set-role`.
 
 ## Commands
 
@@ -120,7 +134,7 @@ Anyone who can reach the API can register, without approval or an invitation. Ev
 | `npm test` | Run the tests |
 | `npm run typecheck` | Check types |
 | `npm run db:generate` | Generate a migration from the table schemas |
-| `npm run employee:set-role -- <username> <admin\|staff>` | Change an Employee's Role |
+| `npm run employee:set-role -- <username> <admin\|staff>` | Change an Employee's Role; `admin` also confirms them |
 | `npm run employee:reset-password -- <username>` | Reset an Employee's forgotten password |
 
 ### Managing Employees
@@ -133,7 +147,7 @@ Change a Role, for example to appoint the first Admin:
 npm run employee:set-role -- olena admin
 ```
 
-The new Role applies to the Employee's next request, without a new login.
+The new Role applies to the Employee's next request, without a new login. Granting the Admin Role also confirms the Employee, unless they already are Confirmed. An Admin who becomes Staff again stays Confirmed.
 
 Reset a forgotten password:
 
@@ -159,7 +173,7 @@ Set these as environment variables or in an optional `.env` file (see `.env.exam
 ```
 src/
   features/      one folder per domain: routes, logic, tables and tests
-    auth/        Employees, registration, sessions, rate limits, the authentication check and the logic behind commands
+    auth/        Employees, registration, sessions, rate limits, the authentication and confirmation checks and the logic behind commands
     health/
   shared/        technical code without business logic
     config.ts    environment variables
