@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees, withdraw confirmations and add Products. Every Confirmed Employee sees the list of Products.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees, withdraw confirmations and add Products. Every Confirmed Employee records Receipts and Write-offs and sees the current Stock.
 
 ## Getting started
 
@@ -154,7 +154,7 @@ An Admin can confirm the Employee again, which records the new time and Admin. N
 
 ### `GET /products`
 
-Lists all Products ordered by SKU.
+Lists all Products with their current [Stock](#stock), ordered by SKU.
 
 ```bash
 curl -i http://localhost:3000/products -H 'Authorization: Bearer <token>'
@@ -163,7 +163,7 @@ curl -i http://localhost:3000/products -H 'Authorization: Bearer <token>'
 It answers `200` with an array of Products, which is empty if there are none:
 
 ```json
-[{ "id": 1, "sku": "FL-1", "name": "Flour", "unit": "kg" }]
+[{ "id": 1, "sku": "FL-1", "name": "Flour", "unit": "kg", "stock": 10.5 }]
 ```
 
 ### `POST /products`
@@ -177,7 +177,7 @@ curl -i http://localhost:3000/products \
   -d '{"sku":"fl-1","name":"Flour","unit":"kg"}'
 ```
 
-It answers `201` with the Product, in the same format as in the list. All fields are required:
+It answers `201` with the Product, in the same format as in the list and with a `stock` of `0`. All fields are required:
 
 - `sku`: 1 to 64 characters from Latin letters, digits, `.`, `_`, `-` and `/`. It is stored in uppercase and is unique regardless of letter case.
 - `name`: 1 to 200 characters, not counting surrounding whitespace, which is removed. Several Products can have the same name.
@@ -188,6 +188,47 @@ It answers `201` with the Product, in the same format as in the list. All fields
 | `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the rules |
 | `403` | `FORBIDDEN` | The Employee who makes the request is not an Admin |
 | `409` | `SKU_TAKEN` | Another Product has this SKU |
+
+### `POST /products/:id/movements`
+
+Records a Movement of a Product: a Receipt when it enters the warehouse, or a Write-off when it leaves for any reason, including a sale.
+
+```bash
+curl -i http://localhost:3000/products/1/movements \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"receipt","quantity":12.5,"comment":"Monday delivery"}'
+```
+
+It answers `201` with the Movement:
+
+```json
+{
+  "id": 1,
+  "type": "receipt",
+  "quantity": 12.5,
+  "comment": "Monday delivery",
+  "recordedAt": "2026-01-01T08:00:00.000Z",
+  "recordedBy": { "id": 2, "username": "taras" }
+}
+```
+
+- `type`: `receipt` or `write-off`.
+- `quantity`: a number greater than 0 and at most 1,000,000. It must be whole for a Product counted in `pcs`, and can have at most 3 decimal places for other Units. A more precise number is rejected, not rounded.
+- `comment`: optional, at most 500 characters, not counting surrounding whitespace, which is removed. An empty one becomes `null`.
+- The API sets `recordedAt` and `recordedBy` itself; values for them in the request have no effect.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the rules |
+| `404` | `PRODUCT_NOT_FOUND` | No Product has this id, or it is not a number |
+| `409` | `INSUFFICIENT_STOCK` | The Write-off is larger than the Stock; the message states the available quantity and Unit |
+
+### Stock
+
+The Stock of a Product is the sum of its Receipts minus the sum of its Write-offs. It is calculated from the Movements on every request, so a new Movement shows immediately, and it is never negative.
+
+Nobody can change or delete a Movement. To correct a mistake, record an opposite Movement and explain it in the comment: a Write-off for a mistaken Receipt, or a Receipt for a mistaken Write-off. Then record the right one if needed. A mistaken Receipt can be fully corrected only while enough Stock remains. If the goods it wrongly added were already written off, record the missing Receipt first.
 
 ### Authentication
 
@@ -279,7 +320,7 @@ src/
   features/      one folder per domain: routes, logic, tables and tests
     auth/        Employees, registration, sessions, rate limits, the authentication, confirmation and Admin checks and the logic behind commands
     health/
-    warehouse/   Products
+    warehouse/   Products, their Movements and Stock
   shared/        technical code without business logic
     config.ts    environment variables
     db/          database connection and migrations

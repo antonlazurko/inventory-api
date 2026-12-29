@@ -1,5 +1,5 @@
 import { validationError } from "../../shared/http/errors.js";
-import { products, type Unit } from "./warehouse.schema.js";
+import { movements, type MovementType, products, type Unit } from "./warehouse.schema.js";
 
 export interface ProductFields {
   /** Always uppercase. */
@@ -8,10 +8,29 @@ export interface ProductFields {
   unit: Unit;
 }
 
+export interface MovementFields {
+  type: MovementType;
+  /** Its precision still has to be checked, because that depends on the Product's Unit. */
+  quantity: number;
+  comment: string | null;
+}
+
+const maxQuantity = 1_000_000;
+
 /** Checks an untrusted body that adds a Product and ignores any other fields in it. */
 export function parseProduct(body: unknown): ProductFields {
   const { sku, name, unit } = (body ?? {}) as Record<string, unknown>;
   return { sku: parseSku(sku), name: parseName(name), unit: parseUnit(unit) };
+}
+
+/** Checks an untrusted body that records a Movement and ignores any other fields in it. */
+export function parseMovement(body: unknown): MovementFields {
+  const { type, quantity, comment } = (body ?? {}) as Record<string, unknown>;
+  return {
+    type: parseOneOf(movements.type.enumValues, type, "Type"),
+    quantity: parseQuantity(quantity),
+    comment: parseComment(comment),
+  };
 }
 
 function parseSku(sku: unknown): string {
@@ -32,9 +51,35 @@ function parseName(name: unknown): string {
 }
 
 function parseUnit(unit: unknown): Unit {
-  const units = products.unit.enumValues;
-  if (!(units as unknown[]).includes(unit)) {
-    throw validationError(`Unit must be one of: ${units.join(", ")}`);
+  return parseOneOf(products.unit.enumValues, unit, "Unit");
+}
+
+function parseQuantity(quantity: unknown): number {
+  if (typeof quantity !== "number" || !(quantity > 0 && quantity <= maxQuantity)) {
+    throw validationError(
+      `Quantity must be a number greater than 0 and at most ${maxQuantity}`,
+    );
   }
-  return unit as Unit;
+  return quantity;
+}
+
+function parseComment(comment: unknown): string | null {
+  if (comment === undefined || comment === null) {
+    return null;
+  }
+  if (typeof comment !== "string" || !/^.{0,500}$/su.test(comment.trim())) {
+    throw validationError("Comment must be text of at most 500 characters");
+  }
+  return comment.trim() || null;
+}
+
+function parseOneOf<Value extends string>(
+  allowed: readonly Value[],
+  value: unknown,
+  label: string,
+): Value {
+  if (!(allowed as readonly unknown[]).includes(value)) {
+    throw validationError(`${label} must be one of: ${allowed.join(", ")}`);
+  }
+  return value as Value;
 }

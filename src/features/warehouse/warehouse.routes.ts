@@ -1,8 +1,9 @@
-import express, { Router } from "express";
+import express, { type ErrorRequestHandler, Router } from "express";
 import type { AppDatabase } from "../../shared/db/database.js";
-import { requireAdmin } from "../auth/index.js";
-import { addProduct, listProducts } from "./products.js";
-import { parseProduct } from "./validation.js";
+import { currentEmployee, requireAdmin } from "../auth/index.js";
+import { recordMovement } from "./movements.js";
+import { addProduct, listProducts, productNotFound } from "./products.js";
+import { parseMovement, parseProduct } from "./validation.js";
 
 /** Endpoints for Products and their Movements. Must be mounted after the confirmation check. */
 export function warehouseRoutes(db: AppDatabase): Router {
@@ -16,5 +17,26 @@ export function warehouseRoutes(db: AppDatabase): Router {
     res.status(201).json(addProduct(db, parseProduct(req.body)));
   });
 
+  router.post("/products/:id/movements", express.json(), (req, res) => {
+    const id = parseProductId(req.params.id);
+    const fields = parseMovement(req.body);
+    res.status(201).json(recordMovement(db, id, fields, currentEmployee(res)));
+  });
+
+  router.use("/products", rejectUndecodableId);
+
   return router;
+}
+
+/** Express cannot decode an id such as `%`, so it fails before the handler runs. */
+const rejectUndecodableId: ErrorRequestHandler = (error, _req, _res, next) => {
+  next(error instanceof URIError ? productNotFound() : error);
+};
+
+/** Only plain decimal ids can exist, so anything else is an unknown Product. */
+function parseProductId(id: string): number {
+  if (!/^[1-9]\d*$/.test(id)) {
+    throw productNotFound();
+  }
+  return Number(id);
 }

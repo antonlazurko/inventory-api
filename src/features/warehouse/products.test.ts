@@ -13,7 +13,7 @@ test("adds a Product and lists it", async () => {
   const response = await admin.post("/products", { ...flour, id: 7, stock: 5 });
 
   expect(response.status).toBe(201);
-  expect(response.body).toEqual({ id: 1, ...flour });
+  expect(response.body).toEqual({ id: 1, ...flour, stock: 0 });
   expect((await staff.get("/products")).body).toEqual([response.body]);
 });
 
