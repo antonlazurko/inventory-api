@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register and log in; other business features are not built yet.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out; other business features are not built yet.
 
 ## Getting started
 
@@ -58,11 +58,22 @@ It answers `200 {"token":"...","expiresAt":"2026-01-01T20:00:00.000Z"}`.
 - The username is accepted in any letter case.
 - The token is returned only once, because only its hash is stored.
 - A session ends 12 hours after login, and using it does not extend it. An Employee can have several sessions at once.
+- Each successful login also deletes all expired sessions from the database.
 
 | Status | Code | When |
 | --- | --- | --- |
 | `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the registration rules |
 | `401` | `INVALID_CREDENTIALS` | The username is unknown or the password is wrong; the response does not say which |
+
+### `POST /auth/logout`
+
+Ends the session whose token the request uses. The token stops working immediately, and the Employee's other sessions stay active.
+
+```bash
+curl -i -X POST http://localhost:3000/auth/logout -H 'Authorization: Bearer <token>'
+```
+
+It answers `204` without a body.
 
 ### `GET /auth/me`
 
@@ -78,7 +89,7 @@ It answers `200 {"id":1,"username":"olena","role":"staff"}`.
 
 Every endpoint requires authentication except `GET /health`, `POST /auth/register` and `POST /auth/login`. Send the token from login in the `Authorization: Bearer <token>` header.
 
-A missing, invalid or expired token answers `401 UNAUTHENTICATED`; log in again to get a new one. Unknown routes also answer `401` to anonymous requests, and `404 NOT_FOUND` only to authenticated ones.
+A missing, invalid, expired or logged-out token answers `401 UNAUTHENTICATED`; log in again to get a new one. Unknown routes also answer `401` to anonymous requests, and `404 NOT_FOUND` only to authenticated ones.
 
 When adding an endpoint, mount its routes after `requireAuthentication` in `src/app.ts`, next to the other protected routes. Its handler reads the Employee's `id`, `username` and `role` with `currentEmployee(res)` from `src/features/auth/index.ts`. The Role is read from the database on every request.
 
@@ -111,7 +122,7 @@ Set these as environment variables or in an optional `.env` file (see `.env.exam
 ```
 src/
   features/      one folder per domain: routes, logic, tables and tests
-    auth/        Employees, registration, login and the authentication check
+    auth/        Employees, registration, sessions and the authentication check
     health/
   shared/        technical code without business logic
     config.ts    environment variables

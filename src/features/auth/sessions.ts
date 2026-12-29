@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lte } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/database.js";
 import { HttpError } from "../../shared/http/errors.js";
 import { employees, sessions } from "./auth.schema.js";
@@ -8,7 +8,10 @@ import type { Credentials } from "./validation.js";
 
 const sessionDurationMs = 12 * 60 * 60 * 1000;
 
-/** Starts a session. This is the only time its token is available. */
+/**
+ * Starts a session. This is the only time its token is available.
+ * Also deletes all expired sessions, so they do not pile up in the database.
+ */
 export async function logIn(
   db: AppDatabase,
   { username, password }: Credentials,
@@ -27,12 +30,19 @@ export async function logIn(
     throw invalidCredentials();
   }
 
+  db.delete(sessions).where(lte(sessions.expiresAt, new Date())).run();
+
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + sessionDurationMs);
   db.insert(sessions)
     .values({ tokenHash: hashToken(token), employeeId: employee.id, expiresAt })
     .run();
   return { token, expiresAt };
+}
+
+/** Ends the session the token belongs to. The Employee's other sessions stay active. */
+export function logOut(db: AppDatabase, token: string): void {
+  db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token))).run();
 }
 
 export type CurrentEmployee = Pick<

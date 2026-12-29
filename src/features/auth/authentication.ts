@@ -12,6 +12,7 @@ export function requireAuthentication(db: AppDatabase): RequestHandler {
       throw new HttpError(401, "UNAUTHENTICATED", "Authentication is required");
     }
     res.locals.employee = employee;
+    res.locals.token = token;
     next();
   };
 }
@@ -23,4 +24,13 @@ export function currentEmployee(res: Response): CurrentEmployee {
     throw new Error("currentEmployee() was called in a public route");
   }
   return employee;
+}
+
+/** Returns the token the request was made with. Works only in protected routes. */
+export function currentToken(res: Response): string {
+  const token = res.locals.token as string | undefined;
+  if (!token) {
+    throw new Error("currentToken() was called in a public route");
+  }
+  return token;
 }

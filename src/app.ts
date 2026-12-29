@@ -17,7 +17,7 @@ export function createApp(db: AppDatabase): Express {
 
   // Protected: everything mounted from here on.
   app.use(requireAuthentication(db));
-  app.use(protectedAuthRoutes());
+  app.use(protectedAuthRoutes(db));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

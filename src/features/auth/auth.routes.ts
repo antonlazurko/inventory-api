@@ -1,8 +1,8 @@
 import express, { Router } from "express";
 import type { AppDatabase } from "../../shared/db/database.js";
-import { currentEmployee } from "./authentication.js";
+import { currentEmployee, currentToken } from "./authentication.js";
 import { registerEmployee } from "./registration.js";
-import { logIn } from "./sessions.js";
+import { logIn, logOut } from "./sessions.js";
 import { parseCredentials } from "./validation.js";
 
 /** Endpoints that must work without authentication. */
@@ -23,11 +23,16 @@ export function publicAuthRoutes(db: AppDatabase): Router {
 }
 
 /** Endpoints that must be mounted after the authentication check. */
-export function protectedAuthRoutes(): Router {
+export function protectedAuthRoutes(db: AppDatabase): Router {
   const router = Router();
 
   router.get("/auth/me", (_req, res) => {
     res.json(currentEmployee(res));
+  });
+
+  router.post("/auth/logout", (_req, res) => {
+    logOut(db, currentToken(res));
+    res.status(204).end();
   });
 
   return router;
