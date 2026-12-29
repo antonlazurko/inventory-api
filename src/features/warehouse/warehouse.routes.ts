@@ -2,12 +2,13 @@ import express, { type ErrorRequestHandler, Router } from "express";
 import type { AppDatabase } from "../../shared/db/database.js";
 import { currentEmployee, requireAdmin } from "../auth/index.js";
 import { readHistory, recordMovement } from "./movements.js";
-import { addProduct, listProducts, productNotFound } from "./products.js";
+import { addProduct, changeProduct, listProducts, productNotFound } from "./products.js";
 import {
   parseHistoryPage,
   parseMovement,
   parsePositiveInteger,
   parseProduct,
+  parseProductChange,
 } from "./validation.js";
 
 /** Endpoints for Products and their Movements. Must be mounted after the confirmation check. */
@@ -20,6 +21,11 @@ export function warehouseRoutes(db: AppDatabase): Router {
 
   router.post("/products", requireAdmin, express.json(), (req, res) => {
     res.status(201).json(addProduct(db, parseProduct(req.body)));
+  });
+
+  router.patch("/products/:id", requireAdmin, express.json(), (req, res) => {
+    const id = parseProductId(req.params.id);
+    res.json(changeProduct(db, id, parseProductChange(req.body)));
   });
 
   router.get("/products/:id/movements", (req, res) => {
@@ -44,7 +50,7 @@ const rejectUndecodableId: ErrorRequestHandler = (error, _req, _res, next) => {
 };
 
 /** Only plain decimal ids can exist, so anything else is an unknown Product. */
-function parseProductId(id: string): number {
+function parseProductId(id: unknown): number {
   const parsed = parsePositiveInteger(id);
   if (parsed === undefined) {
     throw productNotFound();

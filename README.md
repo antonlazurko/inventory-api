@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees, withdraw confirmations and add Products. Every Confirmed Employee records Receipts and Write-offs and sees the current Stock and the history of each Product.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees, withdraw confirmations, and add and change Products. Every Confirmed Employee records Receipts and Write-offs and sees the current Stock and the history of each Product.
 
 ## Getting started
 
@@ -188,6 +188,29 @@ It answers `201` with the Product, in the same format as in the list and with a 
 | `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the rules |
 | `403` | `FORBIDDEN` | The Employee who makes the request is not an Admin |
 | `409` | `SKU_TAKEN` | Another Product has this SKU |
+
+### `PATCH /products/:id`
+
+Changes a Product. Only for Admins.
+
+```bash
+curl -i -X PATCH http://localhost:3000/products/1 \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Rye flour"}'
+```
+
+It answers `200` with the Product, in the same format as in the list. Send any of `sku`, `name` and `unit`, and at least one; the others stay as they are. The rules are the same as for [adding a Product](#post-products). A rejected request changes nothing.
+
+The name and SKU can be changed at any time. The Unit is locked after the Product's first Movement, so that recorded quantities keep their meaning. Sending the current Unit is always accepted.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | The body is malformed JSON, has none of the fields, or a field breaks the rules |
+| `403` | `FORBIDDEN` | The Employee who makes the request is not an Admin |
+| `404` | `PRODUCT_NOT_FOUND` | No Product has this id, or it is not a number |
+| `409` | `SKU_TAKEN` | Another Product has this SKU |
+| `409` | `UNIT_LOCKED` | The Unit would change although the Product has Movements |
 
 ### `POST /products/:id/movements`
 

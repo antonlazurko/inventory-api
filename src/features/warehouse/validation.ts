@@ -31,6 +31,19 @@ export function parseProduct(body: unknown): ProductFields {
   return { sku: parseSku(sku), name: parseName(name), unit: parseUnit(unit) };
 }
 
+/** Checks an untrusted body that changes a Product. Only the fields in it are returned. */
+export function parseProductChange(body: unknown): Partial<ProductFields> {
+  const { sku, name, unit } = (body ?? {}) as Record<string, unknown>;
+  if (sku === undefined && name === undefined && unit === undefined) {
+    throw validationError("At least one of sku, name and unit is required");
+  }
+  return {
+    ...(sku !== undefined && { sku: parseSku(sku) }),
+    ...(name !== undefined && { name: parseName(name) }),
+    ...(unit !== undefined && { unit: parseUnit(unit) }),
+  };
+}
+
 /** Checks an untrusted body that records a Movement and ignores any other fields in it. */
 export function parseMovement(body: unknown): MovementFields {
   const { type, quantity, comment } = (body ?? {}) as Record<string, unknown>;

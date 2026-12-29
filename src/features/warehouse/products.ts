@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/database.js";
 import { HttpError } from "../../shared/http/errors.js";
 import { fromThousandths } from "./quantity.js";
@@ -26,6 +26,30 @@ export function addProduct(db: AppDatabase, fields: ProductFields) {
   return { ...product, stock: 0 };
 }
 
+/** Changes the given fields of a Product. Its Unit is locked after the first Movement. */
+export function changeProduct(db: AppDatabase, id: number, change: Partial<ProductFields>) {
+  // Another process can use the same database. The transaction takes the write lock
+  // first, so no Movement can be recorded between the check and the update.
+  return db.transaction(
+    (tx) => {
+      const product = getProduct(tx, id);
+      if (change.unit && change.unit !== product.unit && hasMovements(tx, id)) {
+        throw new HttpError(
+          409,
+          "UNIT_LOCKED",
+          "The Unit cannot change because the Product has Movements",
+        );
+      }
+      if (change.sku && isSkuOfAnother(tx, id, change.sku)) {
+        throw skuTaken();
+      }
+      tx.update(products).set(change).where(eq(products.id, id)).run();
+      return { ...product, ...change };
+    },
+    { behavior: "immediate" },
+  );
+}
+
 /** Finds a Product with its Stock, or answers the request with an error. */
 export function getProduct(db: Readable, id: number) {
   const row = selectProducts(db).where(eq(products.id, id)).get();
@@ -37,6 +61,25 @@ export function getProduct(db: Readable, id: number) {
 
 export function productNotFound(): HttpError {
   return new HttpError(404, "PRODUCT_NOT_FOUND", "Product does not exist");
+}
+
+function hasMovements(db: Readable, productId: number): boolean {
+  const movement = db
+    .select({ id: movements.id })
+    .from(movements)
+    .where(eq(movements.productId, productId))
+    .limit(1)
+    .get();
+  return movement !== undefined;
+}
+
+function isSkuOfAnother(db: Readable, id: number, sku: string): boolean {
+  const other = db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.sku, sku), ne(products.id, id)))
+    .get();
+  return other !== undefined;
 }
 
 function skuTaken(): HttpError {
