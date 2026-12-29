@@ -1,26 +1,15 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { type Client, expectConfirmedOnly, openWarehouse } from "./testing.js";
+import {
+  expectConfirmedOnly,
+  openStockedWarehouse,
+  openWarehouse,
+  record,
+  stockOf,
+} from "./testing.js";
 
 afterEach(() => {
   vi.useRealTimers();
 });
-
-/** A warehouse with flour in kg (id 1) and eggs in pcs (id 2), both without Movements. */
-async function openStockedWarehouse() {
-  const warehouse = await openWarehouse();
-  await warehouse.admin.post("/products", { sku: "FL-1", name: "Flour", unit: "kg" });
-  await warehouse.admin.post("/products", { sku: "EG-1", name: "Eggs", unit: "pcs" });
-  return warehouse;
-}
-
-function record(caller: Client, type: string, quantity: unknown, productId = 1) {
-  return caller.post(`/products/${productId}/movements`, { type, quantity });
-}
-
-async function stockOf(caller: Client, id: number): Promise<number> {
-  const { body } = await caller.get("/products");
-  return body.find((product: { id: number }) => product.id === id).stock;
-}
 
 test("records Movements of Staff and Admins and adds them up to Stock", async () => {
   const { admin, staff } = await openStockedWarehouse();

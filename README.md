@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees, withdraw confirmations and add Products. Every Confirmed Employee records Receipts and Write-offs and sees the current Stock.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees, withdraw confirmations and add Products. Every Confirmed Employee records Receipts and Write-offs and sees the current Stock and the history of each Product.
 
 ## Getting started
 
@@ -223,6 +223,28 @@ It answers `201` with the Movement:
 | `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the rules |
 | `404` | `PRODUCT_NOT_FOUND` | No Product has this id, or it is not a number |
 | `409` | `INSUFFICIENT_STOCK` | The Write-off is larger than the Stock; the message states the available quantity and Unit |
+
+### `GET /products/:id/movements`
+
+Returns the history of one Product: its Movements, newest first, in pages.
+
+```bash
+curl -i 'http://localhost:3000/products/1/movements?limit=20' -H 'Authorization: Bearer <token>'
+```
+
+It answers `200 {"movements":[...],"nextBefore":31}`. Each Movement has the same format as [when it was recorded](#post-productsidmovements). A Product without Movements has an empty page.
+
+- `limit`: the size of a page, from 1 to 200. It is 50 by default.
+- `before`: returns only Movements with a smaller id.
+
+To read the next page, send the same request with `before` set to `nextBefore` from the last answer, for example `?limit=20&before=31`. On the last page `nextBefore` is `null`. Movements recorded while you read do not shift the pages; to see them, start again without `before`.
+
+Movements of an Employee whose confirmation was withdrawn stay in the history with their username.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | `limit` or `before` breaks the rules |
+| `404` | `PRODUCT_NOT_FOUND` | No Product has this id, or it is not a number |
 
 ### Stock
 

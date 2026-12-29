@@ -1,8 +1,10 @@
+import { and, desc, eq, getTableColumns, lt } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/database.js";
 import { HttpError } from "../../shared/http/errors.js";
+import { employeeNames } from "../auth/index.js";
 import { getProduct } from "./products.js";
 import { fromThousandths, toThousandths } from "./quantity.js";
-import type { MovementFields } from "./validation.js";
+import type { HistoryPage, MovementFields } from "./validation.js";
 import { movements } from "./warehouse.schema.js";
 
 interface Recorder {
@@ -42,6 +44,38 @@ export function recordMovement(
     { behavior: "immediate" },
   );
   return toResponse(movement, recorder);
+}
+
+/** Reads one page of a Product's Movements, newest first. */
+export function readHistory(
+  db: AppDatabase,
+  productId: number,
+  { limit, before }: HistoryPage,
+) {
+  getProduct(db, productId);
+  const recorders = employeeNames(db);
+  const rows = db
+    .select({
+      movement: getTableColumns(movements),
+      recorder: { id: recorders.id, username: recorders.username },
+    })
+    .from(movements)
+    .innerJoin(recorders, eq(movements.recordedBy, recorders.id))
+    .where(
+      and(
+        eq(movements.productId, productId),
+        before === undefined ? undefined : lt(movements.id, before),
+      ),
+    )
+    .orderBy(desc(movements.id))
+    // One more than the page holds shows whether there is a next page.
+    .limit(limit + 1)
+    .all();
+  const page = rows.slice(0, limit).map((row) => toResponse(row.movement, row.recorder));
+  return {
+    movements: page,
+    nextBefore: rows.length > limit ? page[page.length - 1].id : null,
+  };
 }
 
 function toResponse(movement: typeof movements.$inferSelect, { id, username }: Recorder) {

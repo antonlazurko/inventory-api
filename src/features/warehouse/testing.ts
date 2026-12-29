@@ -19,6 +19,7 @@ export function client(app: Express, token?: string) {
     get: (path: string) => send("get", path),
     post: (path: string, body?: object) => send("post", path).send(body),
     patch: (path: string, body?: object) => send("patch", path).send(body),
+    delete: (path: string) => send("delete", path),
   };
 }
 
@@ -45,6 +46,23 @@ export async function openWarehouse() {
   const [admin, staff] = await Promise.all([logIn(app, "olena"), logIn(app, "taras")]);
   expect((await admin.post("/employees/2/confirm")).status).toBe(200);
   return { app, admin, staff };
+}
+
+/** A warehouse with flour in kg (id 1) and eggs in pcs (id 2), both without Movements. */
+export async function openStockedWarehouse() {
+  const warehouse = await openWarehouse();
+  await warehouse.admin.post("/products", { sku: "FL-1", name: "Flour", unit: "kg" });
+  await warehouse.admin.post("/products", { sku: "EG-1", name: "Eggs", unit: "pcs" });
+  return warehouse;
+}
+
+export function record(caller: Client, type: string, quantity: unknown, productId = 1) {
+  return caller.post(`/products/${productId}/movements`, { type, quantity });
+}
+
+export async function stockOf(caller: Client, id: number): Promise<number> {
+  const { body } = await caller.get("/products");
+  return body.find((product: { id: number }) => product.id === id).stock;
 }
 
 /** Checks that anonymous and unconfirmed callers are turned away by an endpoint. */

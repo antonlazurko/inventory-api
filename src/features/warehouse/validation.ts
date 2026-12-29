@@ -15,7 +15,15 @@ export interface MovementFields {
   comment: string | null;
 }
 
+export interface HistoryPage {
+  limit: number;
+  /** Only Movements with a smaller id belong to the page. */
+  before: number | undefined;
+}
+
 const maxQuantity = 1_000_000;
+const defaultPageSize = 50;
+const maxPageSize = 200;
 
 /** Checks an untrusted body that adds a Product and ignores any other fields in it. */
 export function parseProduct(body: unknown): ProductFields {
@@ -31,6 +39,24 @@ export function parseMovement(body: unknown): MovementFields {
     quantity: parseQuantity(quantity),
     comment: parseComment(comment),
   };
+}
+
+/** Checks the untrusted query parameters of a history page, which may both be absent. */
+export function parseHistoryPage(query: Record<string, unknown>): HistoryPage {
+  const limit = query.limit === undefined ? defaultPageSize : parsePositiveInteger(query.limit);
+  if (limit === undefined || limit > maxPageSize) {
+    throw validationError(`limit must be a whole number from 1 to ${maxPageSize}`);
+  }
+  const before = parsePositiveInteger(query.before);
+  if (query.before !== undefined && before === undefined) {
+    throw validationError("before must be a whole number greater than 0");
+  }
+  return { limit, before };
+}
+
+/** Reads a plain decimal number from a URL. Returns nothing if it is anything else. */
+export function parsePositiveInteger(value: unknown): number | undefined {
+  return typeof value === "string" && /^[1-9]\d*$/.test(value) ? Number(value) : undefined;
 }
 
 function parseSku(sku: unknown): string {
