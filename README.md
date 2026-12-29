@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. This is the project skeleton: it has no business features yet.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out; other business features are not built yet.
 
 ## Getting started
 
@@ -21,6 +21,95 @@ curl -i http://localhost:3000/health
 
 It answers `200 {"status":"ok"}`, or `503 {"status":"error"}` if the database is unavailable.
 
+## API
+
+### `POST /auth/register`
+
+Registers an Employee. It is public and does not log the Employee in.
+
+```bash
+curl -i http://localhost:3000/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"olena","password":"correct horse battery"}'
+```
+
+It answers `201 {"id":1,"username":"olena","role":"staff"}`.
+
+- `username`: 3 to 32 characters from Latin letters, digits, `.`, `_` and `-`. It is stored in lowercase and is unique regardless of letter case.
+- `password`: 12 to 128 characters of any kind. Only a salted `scrypt` hash is stored.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the rules |
+| `409` | `USERNAME_TAKEN` | The username is already registered |
+| `429` | `RATE_LIMITED` | Too many registration requests, see [Rate limits](#rate-limits) |
+
+### `POST /auth/login`
+
+Starts a session for a registered Employee. It is public.
+
+```bash
+curl -i http://localhost:3000/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"olena","password":"correct horse battery"}'
+```
+
+It answers `200 {"token":"...","expiresAt":"2026-01-01T20:00:00.000Z"}`.
+
+- The username is accepted in any letter case.
+- The token is returned only once, because only its hash is stored.
+- A session ends 12 hours after login, and using it does not extend it. An Employee can have several sessions at once.
+- Each successful login also deletes all expired sessions from the database.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the registration rules |
+| `401` | `INVALID_CREDENTIALS` | The username is unknown or the password is wrong; the response does not say which |
+| `429` | `RATE_LIMITED` | Too many failed logins, see [Rate limits](#rate-limits) |
+
+### `POST /auth/logout`
+
+Ends the session whose token the request uses. The token stops working immediately, and the Employee's other sessions stay active.
+
+```bash
+curl -i -X POST http://localhost:3000/auth/logout -H 'Authorization: Bearer <token>'
+```
+
+It answers `204` without a body.
+
+### `GET /auth/me`
+
+Returns the Employee who makes the request.
+
+```bash
+curl -i http://localhost:3000/auth/me -H 'Authorization: Bearer <token>'
+```
+
+It answers `200 {"id":1,"username":"olena","role":"staff"}`.
+
+### Authentication
+
+Every endpoint requires authentication except `GET /health`, `POST /auth/register` and `POST /auth/login`. Send the token from login in the `Authorization: Bearer <token>` header.
+
+A missing, invalid, expired or logged-out token answers `401 UNAUTHENTICATED`; log in again to get a new one. Unknown routes also answer `401` to anonymous requests, and `404 NOT_FOUND` only to authenticated ones.
+
+When adding an endpoint, mount its routes after `requireAuthentication` in `src/app.ts`, next to the other protected routes. Its handler reads the Employee's `id`, `username` and `role` with `currentEmployee(res)` from `src/features/auth/index.ts`. The Role is read from the database on every request.
+
+### Rate limits
+
+Each IP address can make:
+
+- 10 failed logins per 15 minutes. Only logins answered with `401 INVALID_CREDENTIALS` count, so Employees who share an IP address and log in successfully do not use up each other's limit. A login does occupy a slot while it is being processed, so that parallel guesses cannot exceed the limit; many logins at the same moment can therefore briefly answer `429`. After the 10th failure, every login from that address is rejected, even with the right password.
+- 5 registration requests per hour, whether or not they succeed.
+
+Further requests answer `429 RATE_LIMITED`. IPv6 addresses in the same /56 network count as one address. A window starts with the first request from an address, and requests are accepted again when it ends. Counters are kept in memory, so they reset when the server restarts and are not shared between processes.
+
+**Behind a reverse proxy**, configure Express's [`trust proxy`](https://expressjs.com/en/guide/behind-proxies.html) in `src/app.ts`, for example `app.set("trust proxy", 1)` for exactly one proxy. Otherwise every request appears to come from the proxy, and all clients share one IP address and one limit. Do not set it to `true` or to more proxies than there are: clients could then forge their IP address and avoid the limits.
+
+### Open registration
+
+Anyone who can reach the API can register, without approval or an invitation. Every new Employee gets the Staff Role, and a `role` in the request has no effect. To keep outsiders away from the data, restrict network access to the API. See [ADR-0002](docs/adr/0002-open-registration.md).
+
 ## Commands
 
 | Command | Purpose |
@@ -31,8 +120,30 @@ It answers `200 {"status":"ok"}`, or `503 {"status":"error"}` if the database is
 | `npm test` | Run the tests |
 | `npm run typecheck` | Check types |
 | `npm run db:generate` | Generate a migration from the table schemas |
+| `npm run employee:set-role -- <username> <admin\|staff>` | Change an Employee's Role |
+| `npm run employee:reset-password -- <username>` | Reset an Employee's forgotten password |
 
-`db:generate` reports "No schema files found" until the first feature adds a table.
+### Managing Employees
+
+Whoever operates the server manages Employees with commands run in the project folder on the server. They use the same `DATABASE_PATH` as the server, which can keep running. They need the development dependencies, which `npm install` installs by default.
+
+Change a Role, for example to appoint the first Admin:
+
+```bash
+npm run employee:set-role -- olena admin
+```
+
+The new Role applies to the Employee's next request, without a new login.
+
+Reset a forgotten password:
+
+```bash
+npm run employee:reset-password -- olena
+```
+
+The command asks for the new password twice and does not show it. It must be run in a terminal and never accepts the password as an argument, so that the password does not stay in the shell history. The rules are the same as at registration. After a reset, the old password and all of the Employee's sessions stop working.
+
+Usernames are accepted in any letter case. If something is wrong, such as an unknown Employee or an invalid Role, the command prints an error, exits with a non-zero code and changes nothing.
 
 ## Configuration
 
@@ -41,21 +152,23 @@ Set these as environment variables or in an optional `.env` file (see `.env.exam
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port |
-| `DATABASE_PATH` | `./data/inventory.db` | SQLite database file, created on first start |
+| `DATABASE_PATH` | `./data/inventory.db` | SQLite database file, created when the server or a command first opens it |
 
 ## Structure
 
 ```
 src/
   features/      one folder per domain: routes, logic, tables and tests
+    auth/        Employees, registration, sessions, rate limits, the authentication check and the logic behind commands
     health/
   shared/        technical code without business logic
     config.ts    environment variables
     db/          database connection and migrations
     http/        error responses
+  commands/      commands for whoever operates the server
   app.ts         builds the Express app from the features
   server.ts      entry point
-drizzle/         generated migrations, applied when the server starts
+drizzle/         generated migrations, applied when the server or a command opens the database
 ```
 
 Each feature defines its tables in `<feature>.schema.ts`.
