@@ -1,12 +1,12 @@
-import express, { type ErrorRequestHandler, Router } from "express";
+import express, { Router } from "express";
 import type { AppDatabase } from "../../shared/db/database.js";
+import { parseId, rejectUndecodableId } from "../../shared/http/ids.js";
 import { currentEmployee, requireAdmin } from "../auth/index.js";
 import { readHistory, recordMovement } from "./movements.js";
 import { addProduct, changeProduct, listProducts, productNotFound } from "./products.js";
 import {
   parseHistoryPage,
   parseMovement,
-  parsePositiveInteger,
   parseProduct,
   parseProductChange,
 } from "./validation.js";
@@ -24,36 +24,22 @@ export function warehouseRoutes(db: AppDatabase): Router {
   });
 
   router.patch("/products/:id", requireAdmin, express.json(), (req, res) => {
-    const id = parseProductId(req.params.id);
+    const id = parseId(req.params.id, productNotFound);
     res.json(changeProduct(db, id, parseProductChange(req.body)));
   });
 
   router.get("/products/:id/movements", (req, res) => {
-    const id = parseProductId(req.params.id);
+    const id = parseId(req.params.id, productNotFound);
     res.json(readHistory(db, id, parseHistoryPage(req.query)));
   });
 
   router.post("/products/:id/movements", express.json(), (req, res) => {
-    const id = parseProductId(req.params.id);
+    const id = parseId(req.params.id, productNotFound);
     const fields = parseMovement(req.body);
     res.status(201).json(recordMovement(db, id, fields, currentEmployee(res)));
   });
 
-  router.use("/products", rejectUndecodableId);
+  router.use("/products", rejectUndecodableId(productNotFound));
 
   return router;
-}
-
-/** Express cannot decode an id such as `%`, so it fails before the handler runs. */
-const rejectUndecodableId: ErrorRequestHandler = (error, _req, _res, next) => {
-  next(error instanceof URIError ? productNotFound() : error);
-};
-
-/** Only plain decimal ids can exist, so anything else is an unknown Product. */
-function parseProductId(id: unknown): number {
-  const parsed = parsePositiveInteger(id);
-  if (parsed === undefined) {
-    throw productNotFound();
-  }
-  return parsed;
 }

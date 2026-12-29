@@ -1,4 +1,5 @@
 import { validationError } from "../../shared/http/errors.js";
+import { parsePositiveInteger } from "../../shared/http/ids.js";
 import { movements, type MovementType, products, type Unit } from "./warehouse.schema.js";
 
 export interface ProductFields {
@@ -65,11 +66,6 @@ export function parseHistoryPage(query: Record<string, unknown>): HistoryPage {
     throw validationError("before must be a whole number greater than 0");
   }
   return { limit, before };
-}
-
-/** Reads a plain decimal number from a URL. Returns nothing if it is anything else. */
-export function parsePositiveInteger(value: unknown): number | undefined {
-  return typeof value === "string" && /^[1-9]\d*$/.test(value) ? Number(value) : undefined;
 }
 
 function parseSku(sku: unknown): string {

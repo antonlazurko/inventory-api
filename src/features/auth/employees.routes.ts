@@ -1,5 +1,6 @@
-import { type ErrorRequestHandler, Router } from "express";
+import { Router } from "express";
 import type { AppDatabase } from "../../shared/db/database.js";
+import { parseId, rejectUndecodableId } from "../../shared/http/ids.js";
 import { currentEmployee } from "./authentication.js";
 import { requireAdmin } from "./authorization.js";
 import {
@@ -21,28 +22,15 @@ export function employeeRoutes(db: AppDatabase): Router {
   });
 
   router.post("/employees/:id/confirm", (req, res) => {
-    res.json(confirmEmployee(db, parseEmployeeId(req.params.id), currentEmployee(res).id));
+    res.json(confirmEmployee(db, parseId(req.params.id, employeeNotFound), currentEmployee(res).id));
   });
 
   router.delete("/employees/:id/confirm", (req, res) => {
-    withdrawConfirmation(db, parseEmployeeId(req.params.id));
+    withdrawConfirmation(db, parseId(req.params.id, employeeNotFound));
     res.status(204).end();
   });
 
-  router.use("/employees", rejectUndecodableId);
+  router.use("/employees", rejectUndecodableId(employeeNotFound));
 
   return router;
-}
-
-/** Express cannot decode an id such as `%`, so it fails before the handler runs. */
-const rejectUndecodableId: ErrorRequestHandler = (error, _req, _res, next) => {
-  next(error instanceof URIError ? employeeNotFound() : error);
-};
-
-/** Only plain decimal ids can exist, so anything else is an unknown Employee. */
-function parseEmployeeId(id: string): number {
-  if (!/^[1-9]\d*$/.test(id)) {
-    throw employeeNotFound();
-  }
-  return Number(id);
 }

@@ -369,7 +369,7 @@ src/
   shared/        technical code without business logic
     config.ts    environment variables
     db/          database connection and migrations
-    http/        error responses
+    http/        error responses and ids in URLs
   commands/      commands for whoever operates the server
   app.ts         builds the Express app from the features
   server.ts      entry point
