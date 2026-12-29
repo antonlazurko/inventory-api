@@ -30,6 +30,39 @@ export function confirmEmployee(db: AppDatabase, id: number, adminId: number) {
   return withConfirmed(employee);
 }
 
+/**
+ * Withdraws a Staff member's confirmation. It applies from the Employee's next request.
+ * Does nothing if the Employee is not Confirmed.
+ */
+export function withdrawConfirmation(db: AppDatabase, id: number): void {
+  // `employee:set-role` runs in another process. The transaction takes the write lock
+  // first, so the Employee cannot become an Admin between the check and the update.
+  db.transaction(
+    (tx) => {
+      const employee = tx
+        .select({ role: employees.role })
+        .from(employees)
+        .where(eq(employees.id, id))
+        .get();
+      if (!employee) {
+        throw employeeNotFound();
+      }
+      if (employee.role === "admin") {
+        throw new HttpError(
+          409,
+          "ADMIN_ALWAYS_CONFIRMED",
+          "An Admin is always Confirmed; change their Role first",
+        );
+      }
+      tx.update(employees)
+        .set({ confirmedAt: null, confirmedBy: null })
+        .where(eq(employees.id, id))
+        .run();
+    },
+    { behavior: "immediate" },
+  );
+}
+
 export function employeeNotFound(): HttpError {
   return new HttpError(404, "EMPLOYEE_NOT_FOUND", "Employee does not exist");
 }

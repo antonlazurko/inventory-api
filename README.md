@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees; other business features are not built yet.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees and withdraw confirmations; other business features are not built yet.
 
 ## Getting started
 
@@ -134,6 +134,24 @@ It answers `200` with the Employee, in the same format as in the list. The Emplo
 | `403` | `FORBIDDEN` | The Employee who makes the request is not an Admin |
 | `404` | `EMPLOYEE_NOT_FOUND` | No Employee has this id, or it is not a number |
 
+### `DELETE /employees/:id/confirm`
+
+Withdraws a Staff member's confirmation, for example when they leave the shop. Only for Admins. It needs no body.
+
+```bash
+curl -i -X DELETE http://localhost:3000/employees/2/confirm -H 'Authorization: Bearer <token>'
+```
+
+It answers `204` without a body. From their next request, the Employee can use only their own account, even in sessions that are already active. Those sessions do not end, and the Employee can still log in. Withdrawing from an unconfirmed Employee also answers `204` and changes nothing.
+
+An Admin can confirm the Employee again, which records the new time and Admin. No history of earlier confirmations is kept.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `FORBIDDEN` | The Employee who makes the request is not an Admin |
+| `404` | `EMPLOYEE_NOT_FOUND` | No Employee has this id, or it is not a number |
+| `409` | `ADMIN_ALWAYS_CONFIRMED` | The Employee is an Admin, including the one who makes the request. Change their Role to Staff with [`employee:set-role`](#managing-employees) first |
+
 ### Authentication
 
 Every endpoint requires authentication except `GET /health`, `POST /auth/register` and `POST /auth/login`. Send the token from login in the `Authorization: Bearer <token>` header.
@@ -144,7 +162,7 @@ A missing, invalid, expired or logged-out token answers `401 UNAUTHENTICATED`; l
 
 Every endpoint that requires authentication also requires a Confirmed Employee, except `GET /auth/me` and `POST /auth/logout`. Any other request from an unconfirmed Employee answers `403 NOT_CONFIRMED`. That includes unknown routes, which answer `404 NOT_FOUND` only to Confirmed Employees.
 
-An Admin is always Confirmed. New Staff are not until an Admin confirms them with [`POST /employees/:id/confirm`](#post-employeesidconfirm). See [ADR-0003](docs/adr/0003-admin-confirms-staff.md).
+An Admin is always Confirmed. New Staff are not until an Admin confirms them with [`POST /employees/:id/confirm`](#post-employeesidconfirm), and an Admin can withdraw it with [`DELETE /employees/:id/confirm`](#delete-employeesidconfirm). See [ADR-0003](docs/adr/0003-admin-confirms-staff.md).
 
 ### Adding an endpoint
 
@@ -188,7 +206,7 @@ The first time the server or a command opens an existing database, existing Admi
 
 ### Managing Employees
 
-Admins list and confirm Employees through the [API](#get-employees). Whoever operates the server changes Roles and resets passwords with commands run in the project folder on the server. They use the same `DATABASE_PATH` as the server, which can keep running. They need the development dependencies, which `npm install` installs by default.
+Admins list and confirm Employees and withdraw confirmations through the [API](#get-employees). Whoever operates the server changes Roles and resets passwords with commands run in the project folder on the server. They use the same `DATABASE_PATH` as the server, which can keep running. They need the development dependencies, which `npm install` installs by default.
 
 Change a Role, for example to appoint the first Admin:
 
@@ -196,7 +214,7 @@ Change a Role, for example to appoint the first Admin:
 npm run employee:set-role -- olena admin
 ```
 
-The new Role applies to the Employee's next request, without a new login. Granting the Admin Role also confirms the Employee, unless they already are Confirmed. An Admin who becomes Staff again stays Confirmed.
+The new Role applies to the Employee's next request, without a new login. Granting the Admin Role also confirms the Employee, unless they already are Confirmed. An Admin who becomes Staff again stays Confirmed until an Admin withdraws it.
 
 Reset a forgotten password:
 

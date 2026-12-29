@@ -26,6 +26,10 @@ function confirm(app: Express, id: number | string, token: string) {
   return request(app).post(`/employees/${id}/confirm`).set("Authorization", `Bearer ${token}`);
 }
 
+function withdraw(app: Express, id: number | string, token: string) {
+  return request(app).delete(`/employees/${id}/confirm`).set("Authorization", `Bearer ${token}`);
+}
+
 /** An app with the Admin olena (id 1) and the unconfirmed Staff taras (2) and bohdan (3). */
 async function appWithEmployees() {
   const db = openDatabase(":memory:");
@@ -89,16 +93,13 @@ test("rejects any other value of the filter", async () => {
 });
 
 test.each([
-  ["GET", "/employees"],
-  ["POST", "/employees/3/confirm"],
-])("allows only Admins to %s %s", async (method, path) => {
+  ["get", "/employees"],
+  ["post", "/employees/3/confirm"],
+  ["delete", "/employees/3/confirm"],
+] as const)("allows only Admins to %s %s", async (method, path) => {
   const { db, app, adminToken } = await appWithEmployees();
   const token = await logIn(app, "taras");
-  const send = () =>
-    (method === "GET" ? request(app).get(path) : request(app).post(path)).set(
-      "Authorization",
-      `Bearer ${token}`,
-    );
+  const send = () => request(app)[method](path).set("Authorization", `Bearer ${token}`);
 
   const unconfirmed = await send();
   expect(unconfirmed.status).toBe(403);
@@ -185,4 +186,104 @@ test("answers 404 when confirming an unknown id", async () => {
   }
   const waiting = await get(app, "/employees?confirmed=false", adminToken);
   expect(waiting.body).toHaveLength(2);
+});
+
+test("withdraws a confirmation, whose existing session loses access from the next request", async () => {
+  const { app, adminToken } = await appWithEmployees();
+  const token = await logIn(app, "taras");
+  await confirm(app, 2, adminToken);
+  expect((await get(app, "/unknown", token)).status).toBe(404);
+
+  const response = await withdraw(app, 2, adminToken);
+
+  expect(response.status).toBe(204);
+  expect(response.text).toBe("");
+  const unknown = await get(app, "/unknown", token);
+  expect(unknown.status).toBe(403);
+  expect(unknown.body.error.code).toBe("NOT_CONFIRMED");
+  expect((await get(app, "/employees", adminToken)).body).toContainEqual({
+    id: 2,
+    username: "taras",
+    role: "staff",
+    confirmed: false,
+    confirmedAt: null,
+    confirmedBy: null,
+  });
+});
+
+test("refuses to withdraw the confirmation of an Admin, including oneself", async () => {
+  const { db, app, adminToken } = await appWithEmployees();
+  await confirm(app, 2, adminToken);
+  changeRole(db, "taras", "admin");
+  const before = await get(app, "/employees", adminToken);
+
+  for (const id of [1, 2]) {
+    const response = await withdraw(app, id, adminToken);
+
+    expect(response.status, String(id)).toBe(409);
+    expect(response.body, String(id)).toEqual({
+      error: {
+        code: "ADMIN_ALWAYS_CONFIRMED",
+        message: "An Admin is always Confirmed; change their Role first",
+      },
+    });
+  }
+  const after = await get(app, "/employees", adminToken);
+  expect(after.status).toBe(200);
+  expect(after.body).toEqual(before.body);
+});
+
+test("answers 404 when withdrawing from an unknown id", async () => {
+  const { app, adminToken } = await appWithEmployees();
+
+  for (const id of ["4", "0", "99999999999999999999", "taras", "%"]) {
+    const response = await withdraw(app, id, adminToken);
+
+    expect(response.status, id).toBe(404);
+    expect(response.body, id).toEqual({
+      error: { code: "EMPLOYEE_NOT_FOUND", message: "Employee does not exist" },
+    });
+  }
+});
+
+test("leaves an Employee their account after a withdrawal", async () => {
+  const { app, adminToken } = await appWithEmployees();
+  await confirm(app, 2, adminToken);
+  await withdraw(app, 2, adminToken);
+
+  const token = await logIn(app, "taras");
+  const me = await get(app, "/auth/me", token);
+  expect(me.status).toBe(200);
+  expect(me.body).toEqual({ id: 2, username: "taras", role: "staff", confirmed: false });
+  const logout = await request(app).post("/auth/logout").set("Authorization", `Bearer ${token}`);
+  expect(logout.status).toBe(204);
+  expect((await get(app, "/auth/me", token)).status).toBe(401);
+});
+
+test("changes nothing when withdrawing from an unconfirmed Employee", async () => {
+  const { app, adminToken } = await appWithEmployees();
+  const before = await get(app, "/employees", adminToken);
+
+  const response = await withdraw(app, 2, adminToken);
+
+  expect(response.status).toBe(204);
+  expect((await get(app, "/employees", adminToken)).body).toEqual(before.body);
+});
+
+test("records the new time and Admin when an Employee is confirmed after a withdrawal", async () => {
+  const { db, app, adminToken } = await appWithEmployees();
+  changeRole(db, "bohdan", "admin");
+  const otherAdminToken = await logIn(app, "bohdan");
+  const token = await logIn(app, "taras");
+  const first = await confirm(app, 2, adminToken);
+  await withdraw(app, 2, adminToken);
+  // The times have millisecond precision, so make sure the new one differs.
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  const second = await confirm(app, 2, otherAdminToken);
+
+  expect(second.status).toBe(200);
+  expect(second.body.confirmedBy).toEqual({ id: 3, username: "bohdan" });
+  expect(Date.parse(second.body.confirmedAt)).toBeGreaterThan(Date.parse(first.body.confirmedAt));
+  expect((await get(app, "/unknown", token)).status).toBe(404);
 });

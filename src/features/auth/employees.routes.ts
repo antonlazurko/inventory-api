@@ -2,7 +2,12 @@ import { type ErrorRequestHandler, Router } from "express";
 import type { AppDatabase } from "../../shared/db/database.js";
 import { currentEmployee } from "./authentication.js";
 import { requireAdmin } from "./authorization.js";
-import { confirmEmployee, employeeNotFound, listEmployees } from "./employees.js";
+import {
+  confirmEmployee,
+  employeeNotFound,
+  listEmployees,
+  withdrawConfirmation,
+} from "./employees.js";
 import { parseConfirmedFilter } from "./validation.js";
 
 /** Endpoints for Admins to manage Employees. Must be mounted after the confirmation check. */
@@ -17,6 +22,11 @@ export function employeeRoutes(db: AppDatabase): Router {
 
   router.post("/employees/:id/confirm", (req, res) => {
     res.json(confirmEmployee(db, parseEmployeeId(req.params.id), currentEmployee(res).id));
+  });
+
+  router.delete("/employees/:id/confirm", (req, res) => {
+    withdrawConfirmation(db, parseEmployeeId(req.params.id));
+    res.status(204).end();
   });
 
   router.use("/employees", rejectUndecodableId);
