@@ -68,6 +68,10 @@ test("confirms existing Admins but not existing Staff when the API is upgraded",
       confirmed: true,
     });
     expect((await getAs("olena", "/unknown")).status).toBe(404);
+    expect((await getAs("olena", "/employees")).body).toMatchObject([
+      { username: "olena", confirmedAt: expect.any(String), confirmedBy: null },
+      { username: "taras", confirmedAt: null, confirmedBy: null },
+    ]);
 
     expect((await getAs("taras", "/auth/me")).body).toEqual({
       id: 2,

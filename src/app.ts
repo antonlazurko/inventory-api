@@ -1,6 +1,7 @@
 import express, { type Express } from "express";
 import {
   accountRoutes,
+  employeeRoutes,
   publicAuthRoutes,
   requireAuthentication,
   requireConfirmation,
@@ -22,6 +23,7 @@ export function createApp(db: AppDatabase): Express {
 
   // Confirmed: everything else, including any new routes.
   app.use(requireConfirmation);
+  app.use(employeeRoutes(db));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
