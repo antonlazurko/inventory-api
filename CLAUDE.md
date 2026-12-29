@@ -28,6 +28,15 @@ Write commit messages in English, in Conventional Commits format, and identify t
 - **Markdown file**: number and name, e.g. `feat(01-register): add registration endpoint`.
 - **GitHub Issues**: issue number, e.g. `feat: add registration endpoint (#12)`.
 
+## Feature branches
+
+Each feature (a parent issue and its sub-issues) is built on one branch, `feat/<parent-issue>-<slug>`, created from an up-to-date `master`. Never commit feature work to `master`.
+
+- Before implementing a ticket, switch to its feature's branch, creating it if it does not exist.
+- Completing a ticket pushes the feature branch and closes the ticket. It does not merge anything.
+- When every sub-issue is closed, open a pull request into `master` with `Closes #<parent>` in its body.
+- Merge only when the user approves and CI passes. Use a merge commit, then delete the branch.
+
 ## Architecture
 
 Code is grouped by domain in `src/features/<domain>/`: routes, logic, tables (`<domain>.schema.ts`) and tests live together. `src/shared/` holds technical code without business logic.
