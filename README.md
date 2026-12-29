@@ -42,6 +42,7 @@ It answers `201 {"id":1,"username":"olena","role":"staff"}`.
 | --- | --- | --- |
 | `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the rules |
 | `409` | `USERNAME_TAKEN` | The username is already registered |
+| `429` | `RATE_LIMITED` | Too many registration requests, see [Rate limits](#rate-limits) |
 
 ### `POST /auth/login`
 
@@ -64,6 +65,7 @@ It answers `200 {"token":"...","expiresAt":"2026-01-01T20:00:00.000Z"}`.
 | --- | --- | --- |
 | `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the registration rules |
 | `401` | `INVALID_CREDENTIALS` | The username is unknown or the password is wrong; the response does not say which |
+| `429` | `RATE_LIMITED` | Too many failed logins, see [Rate limits](#rate-limits) |
 
 ### `POST /auth/logout`
 
@@ -92,6 +94,17 @@ Every endpoint requires authentication except `GET /health`, `POST /auth/registe
 A missing, invalid, expired or logged-out token answers `401 UNAUTHENTICATED`; log in again to get a new one. Unknown routes also answer `401` to anonymous requests, and `404 NOT_FOUND` only to authenticated ones.
 
 When adding an endpoint, mount its routes after `requireAuthentication` in `src/app.ts`, next to the other protected routes. Its handler reads the Employee's `id`, `username` and `role` with `currentEmployee(res)` from `src/features/auth/index.ts`. The Role is read from the database on every request.
+
+### Rate limits
+
+Each IP address can make:
+
+- 10 failed logins per 15 minutes. Only logins answered with `401 INVALID_CREDENTIALS` count, so Employees who share an IP address and log in successfully do not use up each other's limit. A login does occupy a slot while it is being processed, so that parallel guesses cannot exceed the limit; many logins at the same moment can therefore briefly answer `429`. After the 10th failure, every login from that address is rejected, even with the right password.
+- 5 registration requests per hour, whether or not they succeed.
+
+Further requests answer `429 RATE_LIMITED`. IPv6 addresses in the same /56 network count as one address. A window starts with the first request from an address, and requests are accepted again when it ends. Counters are kept in memory, so they reset when the server restarts and are not shared between processes.
+
+**Behind a reverse proxy**, configure Express's [`trust proxy`](https://expressjs.com/en/guide/behind-proxies.html) in `src/app.ts`, for example `app.set("trust proxy", 1)` for exactly one proxy. Otherwise every request appears to come from the proxy, and all clients share one IP address and one limit. Do not set it to `true` or to more proxies than there are: clients could then forge their IP address and avoid the limits.
 
 ### Open registration
 
@@ -122,7 +135,7 @@ Set these as environment variables or in an optional `.env` file (see `.env.exam
 ```
 src/
   features/      one folder per domain: routes, logic, tables and tests
-    auth/        Employees, registration, sessions and the authentication check
+    auth/        Employees, registration, sessions, rate limits and the authentication check
     health/
   shared/        technical code without business logic
     config.ts    environment variables

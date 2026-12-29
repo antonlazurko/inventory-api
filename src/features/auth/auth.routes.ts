@@ -1,6 +1,7 @@
 import express, { Router } from "express";
 import type { AppDatabase } from "../../shared/db/database.js";
 import { currentEmployee, currentToken } from "./authentication.js";
+import { loginRateLimit, registrationRateLimit } from "./rate-limits.js";
 import { registerEmployee } from "./registration.js";
 import { logIn, logOut } from "./sessions.js";
 import { parseCredentials } from "./validation.js";
@@ -9,12 +10,12 @@ import { parseCredentials } from "./validation.js";
 export function publicAuthRoutes(db: AppDatabase): Router {
   const router = Router();
 
-  router.post("/auth/register", express.json(), async (req, res) => {
+  router.post("/auth/register", registrationRateLimit(), express.json(), async (req, res) => {
     const credentials = parseCredentials(req.body);
     res.status(201).json(await registerEmployee(db, credentials));
   });
 
-  router.post("/auth/login", express.json(), async (req, res) => {
+  router.post("/auth/login", loginRateLimit(), express.json(), async (req, res) => {
     const credentials = parseCredentials(req.body);
     res.json(await logIn(db, credentials));
   });
