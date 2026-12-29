@@ -2,16 +2,16 @@ import type { AppDatabase } from "../../shared/db/database.js";
 import { HttpError } from "../../shared/http/errors.js";
 import { employees } from "./auth.schema.js";
 import { hashPassword } from "./password.js";
-import type { RegistrationInput } from "./validation.js";
+import type { Credentials } from "./validation.js";
 
 export async function registerEmployee(
   db: AppDatabase,
-  { username, password }: RegistrationInput,
+  { username, password }: Credentials,
 ) {
   const passwordHash = await hashPassword(password);
   const employee = db
     .insert(employees)
-    .values({ username: username.toLowerCase(), passwordHash })
+    .values({ username, passwordHash })
     .onConflictDoNothing({ target: employees.username })
     .returning({
       id: employees.id,

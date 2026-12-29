@@ -1,1 +1,2 @@
-export { publicAuthRoutes } from "./auth.routes.js";
+export { protectedAuthRoutes, publicAuthRoutes } from "./auth.routes.js";
+export { currentEmployee, requireAuthentication } from "./authentication.js";

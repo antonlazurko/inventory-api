@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register; other business features are not built yet.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register and log in; other business features are not built yet.
 
 ## Getting started
 
@@ -43,6 +43,45 @@ It answers `201 {"id":1,"username":"olena","role":"staff"}`.
 | `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the rules |
 | `409` | `USERNAME_TAKEN` | The username is already registered |
 
+### `POST /auth/login`
+
+Starts a session for a registered Employee. It is public.
+
+```bash
+curl -i http://localhost:3000/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"olena","password":"correct horse battery"}'
+```
+
+It answers `200 {"token":"...","expiresAt":"2026-01-01T20:00:00.000Z"}`.
+
+- The username is accepted in any letter case.
+- The token is returned only once, because only its hash is stored.
+- A session ends 12 hours after login, and using it does not extend it. An Employee can have several sessions at once.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | The body is malformed JSON, or a field is missing or breaks the registration rules |
+| `401` | `INVALID_CREDENTIALS` | The username is unknown or the password is wrong; the response does not say which |
+
+### `GET /auth/me`
+
+Returns the Employee who makes the request.
+
+```bash
+curl -i http://localhost:3000/auth/me -H 'Authorization: Bearer <token>'
+```
+
+It answers `200 {"id":1,"username":"olena","role":"staff"}`.
+
+### Authentication
+
+Every endpoint requires authentication except `GET /health`, `POST /auth/register` and `POST /auth/login`. Send the token from login in the `Authorization: Bearer <token>` header.
+
+A missing, invalid or expired token answers `401 UNAUTHENTICATED`; log in again to get a new one. Unknown routes also answer `401` to anonymous requests, and `404 NOT_FOUND` only to authenticated ones.
+
+When adding an endpoint, mount its routes after `requireAuthentication` in `src/app.ts`, next to the other protected routes. Its handler reads the Employee's `id`, `username` and `role` with `currentEmployee(res)` from `src/features/auth/index.ts`. The Role is read from the database on every request.
+
 ### Open registration
 
 Anyone who can reach the API can register, without approval or an invitation. Every new Employee gets the Staff Role, and a `role` in the request has no effect. To keep outsiders away from the data, restrict network access to the API. See [ADR-0002](docs/adr/0002-open-registration.md).
@@ -72,7 +111,7 @@ Set these as environment variables or in an optional `.env` file (see `.env.exam
 ```
 src/
   features/      one folder per domain: routes, logic, tables and tests
-    auth/        Employees and registration
+    auth/        Employees, registration, login and the authentication check
     health/
   shared/        technical code without business logic
     config.ts    environment variables

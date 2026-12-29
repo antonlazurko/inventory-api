@@ -7,3 +7,12 @@ export const employees = sqliteTable("employees", {
   passwordHash: text("password_hash").notNull(),
   role: text({ enum: ["admin", "staff"] }).notNull().default("staff"),
 });
+
+export const sessions = sqliteTable("sessions", {
+  /** The token itself is never stored. */
+  tokenHash: text("token_hash").primaryKey(),
+  employeeId: integer("employee_id")
+    .notNull()
+    .references(() => employees.id),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+});
