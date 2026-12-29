@@ -59,6 +59,13 @@ export function getProduct(db: Readable, id: number) {
   return withStock(row);
 }
 
+/** Answers the request with an error if no Product has this id. */
+export function requireProduct(db: Readable, id: number): void {
+  if (!db.select({ id: products.id }).from(products).where(eq(products.id, id)).get()) {
+    throw productNotFound();
+  }
+}
+
 export function productNotFound(): HttpError {
   return new HttpError(404, "PRODUCT_NOT_FOUND", "Product does not exist");
 }

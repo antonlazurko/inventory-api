@@ -2,7 +2,7 @@ import { and, desc, eq, getTableColumns, lt } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/database.js";
 import { HttpError } from "../../shared/http/errors.js";
 import { employeeNames } from "../auth/index.js";
-import { getProduct } from "./products.js";
+import { getProduct, requireProduct } from "./products.js";
 import { fromThousandths, toThousandths } from "./quantity.js";
 import type { HistoryPage, MovementFields } from "./validation.js";
 import { movements } from "./warehouse.schema.js";
@@ -52,7 +52,7 @@ export function readHistory(
   productId: number,
   { limit, before }: HistoryPage,
 ) {
-  getProduct(db, productId);
+  requireProduct(db, productId);
   const recorders = employeeNames(db);
   const rows = db
     .select({
