@@ -9,6 +9,9 @@ const rateLimited = {
   error: { code: "RATE_LIMITED", message: "Too many requests, try again later" },
 };
 
+// Each test hashes many passwords, which is slow when other test files run in parallel.
+vi.setConfig({ testTimeout: 20_000 });
+
 afterEach(() => {
   vi.useRealTimers();
 });

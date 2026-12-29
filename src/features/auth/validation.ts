@@ -26,6 +26,17 @@ export function parsePassword(password: unknown): string {
   return password;
 }
 
+/** Checks an untrusted `confirmed` query parameter, which may be absent. */
+export function parseConfirmedFilter(value: unknown): boolean | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value !== "true" && value !== "false") {
+    throw validationError('confirmed must be "true" or "false"');
+  }
+  return value === "true";
+}
+
 function validationError(message: string): HttpError {
   return new HttpError(400, "VALIDATION_ERROR", message);
 }

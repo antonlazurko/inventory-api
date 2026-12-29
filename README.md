@@ -1,6 +1,6 @@
 # Inventory API
 
-Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out; other business features are not built yet.
+Inventory API for a small shop, built with TypeScript, Express, Drizzle and SQLite. Employees can register, log in and log out, and must be Confirmed to use anything else. Admins list and confirm Employees and withdraw confirmations; other business features are not built yet.
 
 ## Getting started
 
@@ -25,7 +25,7 @@ It answers `200 {"status":"ok"}`, or `503 {"status":"error"}` if the database is
 
 ### `POST /auth/register`
 
-Registers an Employee. It is public and does not log the Employee in.
+Registers an Employee. It is public and does not log the Employee in. A new Employee is not Confirmed, see [Confirmation](#confirmation).
 
 ```bash
 curl -i http://localhost:3000/auth/register \
@@ -79,21 +79,98 @@ It answers `204` without a body.
 
 ### `GET /auth/me`
 
-Returns the Employee who makes the request.
+Returns the Employee who makes the request, and whether they are Confirmed. An unconfirmed Employee can use it too.
 
 ```bash
 curl -i http://localhost:3000/auth/me -H 'Authorization: Bearer <token>'
 ```
 
-It answers `200 {"id":1,"username":"olena","role":"staff"}`.
+It answers `200 {"id":1,"username":"olena","role":"staff","confirmed":false}`.
+
+### `GET /employees`
+
+Lists all Employees ordered by username. Only for Admins.
+
+```bash
+curl -i 'http://localhost:3000/employees?confirmed=true' -H 'Authorization: Bearer <token>'
+```
+
+It answers `200` with an array of Employees, each in this format:
+
+```json
+[
+  {
+    "id": 2,
+    "username": "taras",
+    "role": "staff",
+    "confirmed": true,
+    "confirmedAt": "2026-01-01T08:00:00.000Z",
+    "confirmedBy": { "id": 1, "username": "olena" }
+  }
+]
+```
+
+- The optional `confirmed=true` returns only Confirmed Employees, and `confirmed=false` only those who are waiting for confirmation.
+- `confirmedAt` is `null` for an unconfirmed Employee.
+- `confirmedBy` is the Admin who confirmed the Employee. It is `null` if the Employee is unconfirmed, or was confirmed by `employee:set-role` or by the [upgrade](#upgrading-from-a-version-without-confirmation).
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | The `confirmed` filter is neither `true` nor `false` |
+| `403` | `FORBIDDEN` | The Employee who makes the request is not an Admin |
+
+### `POST /employees/:id/confirm`
+
+Confirms an Employee. Only for Admins. It needs no body.
+
+```bash
+curl -i -X POST http://localhost:3000/employees/2/confirm -H 'Authorization: Bearer <token>'
+```
+
+It answers `200` with the Employee, in the same format as in the list. The Employee gets access from their next request, without a new login. Confirming an Employee who is already Confirmed also answers `200` and keeps the original time and Admin.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `FORBIDDEN` | The Employee who makes the request is not an Admin |
+| `404` | `EMPLOYEE_NOT_FOUND` | No Employee has this id, or it is not a number |
+
+### `DELETE /employees/:id/confirm`
+
+Withdraws a Staff member's confirmation, for example when they leave the shop. Only for Admins. It needs no body.
+
+```bash
+curl -i -X DELETE http://localhost:3000/employees/2/confirm -H 'Authorization: Bearer <token>'
+```
+
+It answers `204` without a body. From their next request, the Employee can use only their own account, even in sessions that are already active. Those sessions do not end, and the Employee can still log in. Withdrawing from an unconfirmed Employee also answers `204` and changes nothing.
+
+An Admin can confirm the Employee again, which records the new time and Admin. No history of earlier confirmations is kept.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `FORBIDDEN` | The Employee who makes the request is not an Admin |
+| `404` | `EMPLOYEE_NOT_FOUND` | No Employee has this id, or it is not a number |
+| `409` | `ADMIN_ALWAYS_CONFIRMED` | The Employee is an Admin, including the one who makes the request. Change their Role to Staff with [`employee:set-role`](#managing-employees) first |
 
 ### Authentication
 
 Every endpoint requires authentication except `GET /health`, `POST /auth/register` and `POST /auth/login`. Send the token from login in the `Authorization: Bearer <token>` header.
 
-A missing, invalid, expired or logged-out token answers `401 UNAUTHENTICATED`; log in again to get a new one. Unknown routes also answer `401` to anonymous requests, and `404 NOT_FOUND` only to authenticated ones.
+A missing, invalid, expired or logged-out token answers `401 UNAUTHENTICATED`; log in again to get a new one. Unknown routes also answer `401` to anonymous requests.
 
-When adding an endpoint, mount its routes after `requireAuthentication` in `src/app.ts`, next to the other protected routes. Its handler reads the Employee's `id`, `username` and `role` with `currentEmployee(res)` from `src/features/auth/index.ts`. The Role is read from the database on every request.
+### Confirmation
+
+Every endpoint that requires authentication also requires a Confirmed Employee, except `GET /auth/me` and `POST /auth/logout`. Any other request from an unconfirmed Employee answers `403 NOT_CONFIRMED`. That includes unknown routes, which answer `404 NOT_FOUND` only to Confirmed Employees.
+
+An Admin is always Confirmed. New Staff are not until an Admin confirms them with [`POST /employees/:id/confirm`](#post-employeesidconfirm), and an Admin can withdraw it with [`DELETE /employees/:id/confirm`](#delete-employeesidconfirm). See [ADR-0003](docs/adr/0003-admin-confirms-staff.md).
+
+### Adding an endpoint
+
+Mount its routes after `requireConfirmation` in `src/app.ts`. They then require a Confirmed Employee without any extra step. Mount routes earlier only if anonymous or unconfirmed callers must be able to use them.
+
+To limit routes to Admins, add `requireAdmin` from `src/features/auth/index.ts` to them, for example `router.use("/reports", requireAdmin)`. Always give it a path or a single route: without one, it also blocks Staff from every route mounted later. It answers `403 FORBIDDEN` to Confirmed Staff. Unconfirmed Employees get `403 NOT_CONFIRMED` first, because the confirmation check runs earlier.
+
+A handler reads the Employee's `id`, `username`, `role` and `confirmed` with `currentEmployee(res)` from `src/features/auth/index.ts`. The Role and the confirmation are read from the database on every request, so a change applies from the Employee's next request.
 
 ### Rate limits
 
@@ -108,7 +185,11 @@ Further requests answer `429 RATE_LIMITED`. IPv6 addresses in the same /56 netwo
 
 ### Open registration
 
-Anyone who can reach the API can register, without approval or an invitation. Every new Employee gets the Staff Role, and a `role` in the request has no effect. To keep outsiders away from the data, restrict network access to the API. See [ADR-0002](docs/adr/0002-open-registration.md).
+Anyone who can reach the API can register without an invitation, but registering gives access only to one's own account until the Employee is Confirmed. Every new Employee gets the Staff Role and is not Confirmed; a `role` or `confirmed` in the request has no effect. See [ADR-0002](docs/adr/0002-open-registration.md) and [ADR-0003](docs/adr/0003-admin-confirms-staff.md).
+
+### Upgrading from a version without confirmation
+
+The first time the server or a command opens an existing database, existing Admins become Confirmed. Existing Staff do not, because any of them could be an outsider: they lose access to everything except their own account until an Admin confirms them. If the shop has no Admin yet, appoint one with `employee:set-role`.
 
 ## Commands
 
@@ -120,12 +201,12 @@ Anyone who can reach the API can register, without approval or an invitation. Ev
 | `npm test` | Run the tests |
 | `npm run typecheck` | Check types |
 | `npm run db:generate` | Generate a migration from the table schemas |
-| `npm run employee:set-role -- <username> <admin\|staff>` | Change an Employee's Role |
+| `npm run employee:set-role -- <username> <admin\|staff>` | Change an Employee's Role; `admin` also confirms them |
 | `npm run employee:reset-password -- <username>` | Reset an Employee's forgotten password |
 
 ### Managing Employees
 
-Whoever operates the server manages Employees with commands run in the project folder on the server. They use the same `DATABASE_PATH` as the server, which can keep running. They need the development dependencies, which `npm install` installs by default.
+Admins list and confirm Employees and withdraw confirmations through the [API](#get-employees). Whoever operates the server changes Roles and resets passwords with commands run in the project folder on the server. They use the same `DATABASE_PATH` as the server, which can keep running. They need the development dependencies, which `npm install` installs by default.
 
 Change a Role, for example to appoint the first Admin:
 
@@ -133,7 +214,7 @@ Change a Role, for example to appoint the first Admin:
 npm run employee:set-role -- olena admin
 ```
 
-The new Role applies to the Employee's next request, without a new login.
+The new Role applies to the Employee's next request, without a new login. Granting the Admin Role also confirms the Employee, unless they already are Confirmed. An Admin who becomes Staff again stays Confirmed until an Admin withdraws it.
 
 Reset a forgotten password:
 
@@ -159,7 +240,7 @@ Set these as environment variables or in an optional `.env` file (see `.env.exam
 ```
 src/
   features/      one folder per domain: routes, logic, tables and tests
-    auth/        Employees, registration, sessions, rate limits, the authentication check and the logic behind commands
+    auth/        Employees, registration, sessions, rate limits, the authentication, confirmation and Admin checks and the logic behind commands
     health/
   shared/        technical code without business logic
     config.ts    environment variables

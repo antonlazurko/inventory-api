@@ -4,6 +4,8 @@
 
 Issues are tracked in GitHub Issues for `antonlazurko/inventory-api`, using the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
+When the reason for an implementation is unclear, check `docs/adr/` first, then find the issue number with `git blame` or `git log` and read that issue and its parent with `gh issue view`.
+
 ### Triage labels
 
 The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.

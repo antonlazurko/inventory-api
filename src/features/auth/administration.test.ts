@@ -40,6 +40,31 @@ test("applies a changed Role to the next request of an existing session", async 
   expect((await getMe(app, token)).body.role).toBe("staff");
 });
 
+test("confirms a new Admin, who stays Confirmed after becoming Staff again", async () => {
+  const { db, app } = await appWithOlena();
+  const token = await newToken(app);
+  const getUnknownRoute = () =>
+    request(app).get("/unknown").set("Authorization", `Bearer ${token}`);
+  expect((await getUnknownRoute()).status).toBe(403);
+
+  changeRole(db, "olena", "admin");
+  expect((await getMe(app, token)).body.confirmed).toBe(true);
+  expect((await getUnknownRoute()).status).toBe(404);
+
+  changeRole(db, "olena", "staff");
+  expect((await getMe(app, token)).body).toMatchObject({ role: "staff", confirmed: true });
+  expect((await getUnknownRoute()).status).toBe(404);
+});
+
+test("does not confirm an Employee who is given the Staff Role", async () => {
+  const { db, app } = await appWithOlena();
+  const token = await newToken(app);
+
+  changeRole(db, "olena", "staff");
+
+  expect((await getMe(app, token)).body.confirmed).toBe(false);
+});
+
 test("rejects a Role change for an unknown Employee", async () => {
   const { db, app } = await appWithOlena();
   const token = await newToken(app);

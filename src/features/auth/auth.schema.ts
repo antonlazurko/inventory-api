@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { type AnySQLiteColumn, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const employees = sqliteTable("employees", {
   id: integer().primaryKey({ autoIncrement: true }),
@@ -6,6 +6,10 @@ export const employees = sqliteTable("employees", {
   username: text().notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   role: text({ enum: ["admin", "staff"] }).notNull().default("staff"),
+  /** The Employee is Confirmed exactly when this is set. */
+  confirmedAt: integer("confirmed_at", { mode: "timestamp_ms" }),
+  /** The Admin who confirmed. Empty if the server command or a migration did. */
+  confirmedBy: integer("confirmed_by").references((): AnySQLiteColumn => employees.id),
 });
 
 export const sessions = sqliteTable("sessions", {

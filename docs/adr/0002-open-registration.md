@@ -1,5 +1,7 @@
 # Open registration
 
+**Partly superseded by [ADR-0003](0003-admin-confirms-staff.md)**: registration stays open, but Staff can work with the warehouse only after an Admin confirms them.
+
 Anyone who can reach the API can register and immediately gets Staff access to every protected endpoint. This is deliberate: accounts need no approval or invitation. We rejected creating accounts only from the server and requiring an Admin's approval.
 
 ## Consequences

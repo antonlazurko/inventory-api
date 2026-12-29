@@ -37,7 +37,12 @@ test("identifies the Employee who owns the token", async () => {
   const response = await getMe(app, `Bearer ${token}`);
 
   expect(response.status).toBe(200);
-  expect(response.body).toEqual({ id: 2, username: "taras", role: "staff" });
+  expect(response.body).toEqual({
+    id: 2,
+    username: "taras",
+    role: "staff",
+    confirmed: false,
+  });
 });
 
 test("accepts the Bearer scheme in any letter case", async () => {
